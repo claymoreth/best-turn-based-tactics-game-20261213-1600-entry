@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Requiem of the Glass Altar — Turn-Based Tactics</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; background:#060409; overflow:hidden;
+    font-family: Georgia, 'Times New Roman', serif; color:#e8dcc0; }
+  #stage { position:relative; width:1280px; height:720px; margin:0 auto; transform-origin:top center; }
+  canvas { position:absolute; inset:0; display:block; }
+  .panel { position:absolute; background:linear-gradient(180deg, rgba(16,12,24,.92), rgba(8,6,14,.94));
+    border:1px solid #8a6d3b; box-shadow:0 0 0 1px #241a0c, 0 10px 30px rgba(0,0,0,.7), inset 0 0 24px rgba(138,109,59,.12); }
+  #titlebar { top:0; left:0; right:0; height:86px; border-left:none; border-right:none; border-top:none;
+    display:flex; align-items:center; padding:0 22px; gap:26px; z-index:5; }
+  #title { font-size:21px; letter-spacing:3px; color:#f3e3b3; white-space:nowrap;
+    text-shadow:0 0 18px rgba(255,190,80,.45); }
+  #title small { display:block; font-size:11px; letter-spacing:4px; color:#b49b62; margin-top:3px; }
+  #turnorder { display:flex; gap:10px; margin-left:auto; align-items:flex-start; }
+  .portrait { width:64px; text-align:center; opacity:.55; transition:all .25s; }
+  .portrait img { width:52px; height:52px; object-fit:cover; border-radius:50%;
+    border:2px solid #5c4a26; filter:saturate(.85); }
+  .portrait .nm { font-size:9px; letter-spacing:1px; margin-top:1px; color:#cbb887; }
+  .portrait.active { opacity:1; transform:translateY(2px) scale(1.12); }
+  .portrait.active img { border-color:#37e0c8; box-shadow:0 0 16px rgba(55,224,200,.8); }
+  .portrait.enemy.active img { border-color:#ff4d5e; box-shadow:0 0 16px rgba(255,77,94,.8); }
+  .portrait.done { opacity:.28; filter:grayscale(.8); }
+  .portrait.dead { opacity:.15; filter:grayscale(1); }
+  #roundlabel { font-size:15px; letter-spacing:3px; color:#f3e3b3; white-space:nowrap; }
+  #unitcard { left:14px; bottom:14px; width:252px; padding:12px 16px; z-index:5; }
+  #unitcard h2 { font-size:22px; letter-spacing:2px; color:#f6e7bd; }
+  #unitcard .cls { font-size:11px; letter-spacing:3px; color:#b49b62; margin-bottom:7px; }
+  #unitcard .row { font-size:14px; letter-spacing:1px; line-height:1.5; }
+  #unitcard .hp { color:#7df0c0; } #unitcard .ap { color:#7cc7ff; } #unitcard .gold { color:#ffd98a; }
+  #hpbar { height:7px; background:#2a1420; border:1px solid #6b5327; margin:5px 0 7px; }
+  #hpfill { height:100%; background:linear-gradient(90deg,#1fd68a,#a8ffb0); transition:width .4s; }
+  #actions { position:absolute; left:50%; transform:translateX(-50%); bottom:16px; display:flex; gap:12px; z-index:6; }
+  button { font-family:Georgia,serif; font-size:16px; letter-spacing:3px; padding:13px 30px; cursor:pointer;
+    color:#f3e3b3; background:linear-gradient(180deg,#2b2138,#140f20); border:1px solid #8a6d3b;
+    box-shadow:0 6px 18px rgba(0,0,0,.65), inset 0 0 14px rgba(255,200,100,.08); transition:all .15s; }
+  button:hover:not(:disabled) { filter:brightness(1.35); transform:translateY(-1px); }
+  button:disabled { opacity:.38; cursor:default; }
+  #btn-attack { background:linear-gradient(180deg,#5e1620,#2a0a10); border-color:#c04555; }
+  #btn-ability { background:linear-gradient(180deg,#123c3a,#0a1e22); border-color:#37b8a8; }
+  #objective { right:14px; bottom:14px; width:262px; padding:12px 16px; z-index:5; text-align:center; }
+  #objective h3 { font-size:13px; letter-spacing:4px; color:#b49b62; }
+  #objective .big { font-size:19px; letter-spacing:2px; color:#f6e7bd; margin:4px 0; }
+  #objective p { font-size:13px; line-height:1.45; color:#d8c9a3; }
+  #banner { position:absolute; top:118px; left:50%; transform:translateX(-50%); z-index:7;
+    font-size:34px; letter-spacing:8px; color:#f6e7bd; text-shadow:0 0 26px rgba(255,190,80,.8),0 3px 8px #000;
+    opacity:0; transition:opacity .4s; pointer-events:none; white-space:nowrap; }
+  #tooltip { position:absolute; z-index:8; pointer-events:none; display:none; max-width:270px;
+    background:rgba(10,7,18,.96); border:1px solid #c04555; padding:9px 12px; font-size:14px; line-height:1.5; }
+  #tooltip b { color:#ffd98a; letter-spacing:1px; }
+  #overlay { position:absolute; inset:0; z-index:10; display:none; align-items:center; justify-content:center;
+    background:radial-gradient(ellipse at center, rgba(20,10,30,.55), rgba(4,2,8,.92)); }
+  #overlay .box { text-align:center; padding:44px 70px; }
+  #overlay h1 { font-size:52px; letter-spacing:10px; color:#f6e7bd; text-shadow:0 0 34px rgba(255,190,80,.75); }
+  #overlay p { font-size:17px; margin:16px 0 26px; color:#e0d0a8; line-height:1.6; }
+  #hint { position:absolute; top:92px; left:16px; z-index:5; font-size:12.5px; letter-spacing:1px;
+    color:#cbb887; text-shadow:0 1px 4px #000; line-height:1.55; }
+  #mute { position:absolute; top:94px; right:16px; z-index:6; padding:6px 14px; font-size:12px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720"></canvas>
+  <div id="titlebar" class="panel">
+    <div id="title">REQUIEM OF THE GLASS ALTAR<small>TURN-BASED TACTICS</small></div>
+    <div id="roundlabel">ROUND 1 · YOUR MOVE</div>
+    <div id="turnorder"></div>
+  </div>
+  <div id="hint">Click a hero, then a glowing tile to move.<br>Click a red-ringed enemy to attack.<br>Tab cycles heroes · Space ends turn</div>
+  <button id="mute">SOUND ON</button>
+  <div id="banner"></div>
+  <div id="tooltip"></div>
+  <div id="unitcard" class="panel"></div>
+  <div id="actions">
+    <button id="btn-ability">ABILITY</button>
+    <button id="btn-attack">ATTACK</button>
+    <button id="btn-end">END TURN</button>
+  </div>
+  <div id="objective" class="panel">
+    <h3>OBJECTIVE</h3>
+    <div class="big">SECURE THE ALTAR</div>
+    <p>Defeat the undead, or hold the altar tile for 2 rounds.<br>
+    <span style="color:#ffd98a">Light pools: +3 damage</span> ·
+    <span style="color:#9db8ff">Shadow: −3 damage taken</span></p>
+  </div>
+  <div id="overlay"><div class="box panel">
+    <h1 id="ov-title">VICTORY</h1>
+    <p id="ov-text"></p>
+    <button id="btn-restart">PLAY AGAIN</button>
+  </div></div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
